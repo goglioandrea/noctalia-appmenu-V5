@@ -1,26 +1,30 @@
-//! Template menus for Chromium-family browsers.
+//! Template menus for apps whose real menu the bridge cannot read.
 //!
-//! Chrome, Chromium, Vivaldi, Brave, Edge and Opera have no menubar on
-//! Linux: their "⋮" menu is a button whose items exist on AT-SPI only while
-//! it is open, so the bridge has nothing to read. Instead, for these apps
-//! only, the fallback menu gains File / Edit / View / History / Bookmarks /
-//! Tools submenus whose items send Chromium's standard keyboard shortcuts.
+//! - **Chromium-family browsers** (Chrome, Chromium, Vivaldi, Brave, Edge,
+//!   Opera) have no menubar on Linux: their "⋮" menu is a button whose items
+//!   exist on AT-SPI only while it is open.
+//! - **Luciole** (`dev.noctalia.luciole`), Noctalia's file manager, draws its
+//!   own UI without Qt or GTK and exposes nothing on AT-SPI.
+//!
+//! For these apps only, the fallback menu gains submenus whose items send
+//! the app's default keyboard shortcuts.
 //!
 //! ## Why this is not upstream's rejected "lying menu"
 //!
 //! Upstream removed a wtype-driven Edit menu shown for *every* app (PR #44,
 //! ADR-0031): terminals, vim-mode editors and custom keymaps bind those keys
-//! differently, so the menu silently did the wrong thing. Here the menu is
-//! shown only for apps identified as Chromium browsers, whose default
-//! shortcuts are fixed and documented. A user who rebinds them (Vivaldi
-//! allows it) gets the rebound behaviour — documented in the README.
+//! differently, so the menu silently did the wrong thing. Here a template is
+//! shown only for apps identified by app id, whose default shortcuts are
+//! fixed and documented (Chromium's, and Luciole's `src/config/keybinds.cpp`).
+//! A user who rebinds them (Vivaldi and Luciole allow it) gets the rebound
+//! behaviour, documented in the README.
 //!
 //! ## Security
 //!
 //! A menu item's path is `key:<id>` where `<id>` names an entry of the
 //! closed [`SHORTCUTS`] table. The keys to press are never read from the
 //! menu, `active.json` or the command line, so a tampered path can at most
-//! pick another harmless browser shortcut.
+//! pick another harmless shortcut from the table.
 
 use crate::atspi::{synthetic_separator, synthetic_submenu, MenuItem, SYNTHETIC_SERVICE};
 
@@ -72,6 +76,7 @@ pub struct Shortcut {
 
 const C: &[Mod] = &[Mod::Ctrl];
 const CS: &[Mod] = &[Mod::Ctrl, Mod::Shift];
+const CA: &[Mod] = &[Mod::Ctrl, Mod::Alt];
 const A: &[Mod] = &[Mod::Alt];
 const S: &[Mod] = &[Mod::Shift];
 const NONE: &[Mod] = &[];
@@ -138,6 +143,30 @@ pub const SHORTCUTS: &[Shortcut] = &[
     sc!("downloads", "Downloads", C, "j"),
     sc!("task-manager", "Task Manager", S, "Escape"),
     sc!("clear-data", "Clear Browsing Data…", CS, "Delete"),
+    // Luciole (defaults from luciole src/config/keybinds.cpp, labels after
+    // assets/translations/en.json). Shared actions reuse the ids above.
+    sc!("fm-duplicate-tab", "Duplicate Tab", CS, "d"),
+    sc!("fm-create-folder", "New Folder", CS, "n"),
+    sc!("fm-create-file", "New File", CA, "n"),
+    sc!("fm-terminal", "Open Terminal Here", NONE, "F4"),
+    sc!("fm-quit", "Quit", C, "q"),
+    sc!("fm-trash", "Move to Trash", NONE, "Delete"),
+    sc!("fm-invert-selection", "Invert Selection", CS, "i"),
+    sc!("fm-select-pattern", "Select by Pattern…", C, "s"),
+    sc!("fm-search", "Search Files", C, "f"),
+    sc!("fm-grid-view", "Grid View", C, "1"),
+    sc!("fm-list-view", "List View", C, "2"),
+    sc!("fm-column-view", "Column View", C, "3"),
+    sc!("fm-split-view", "Split View", NONE, "F3"),
+    sc!("fm-hidden-files", "Show Hidden Files", C, "h"),
+    sc!("fm-sidebar", "Show Sidebar", NONE, "F9"),
+    sc!("fm-preview", "Show Preview", NONE, "F8"),
+    sc!("fm-refresh", "Refresh", NONE, "F5"),
+    sc!("fm-up", "Enclosing Folder", A, "Up"),
+    sc!("fm-home", "Home Folder", A, "Home"),
+    sc!("fm-location", "Go to Location…", C, "l"),
+    sc!("fm-settings", "Settings…", C, "comma"),
+    sc!("fm-shortcuts", "Keyboard Shortcuts", NONE, "F1"),
 ];
 
 /// Look up an allow-listed shortcut by id.
@@ -146,15 +175,21 @@ pub fn shortcut(id: &str) -> Option<&'static Shortcut> {
     SHORTCUTS.iter().find(|s| s.id == id)
 }
 
-/// What kind of Chromium app an app id names.
+/// Which template an app id gets.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
-    /// A browser window.
+    /// A Chromium-family browser window.
     Browser,
-    /// An installed web app ("Install as app" / PWA): a single site in its
-    /// own window, where tabs and bookmarks make no sense.
+    /// An installed Chromium web app ("Install as app" / PWA): a single site
+    /// in its own window, where tabs and bookmarks make no sense.
     WebApp,
+    /// Luciole, Noctalia's file manager.
+    Luciole,
 }
+
+/// Luciole's app id. Its file-chooser mode (`dev.noctalia.luciole-chooser`)
+/// is a dialog and gets no template.
+const LUCIOLE_ID: &str = "dev.noctalia.luciole";
 
 const BROWSER_IDS: &[&str] = &[
     "google-chrome",
@@ -184,11 +219,13 @@ const BROWSER_IDS: &[&str] = &[
 /// `vivaldi-fmpnliohjhemenmnlpbfagaolkdacoja-Default`.
 const WEB_APP_PREFIXES: &[&str] = &["chrome", "chromium", "vivaldi", "brave", "msedge", "opera"];
 
-/// Classify `app_id`. Case-insensitive; `None` for anything that is not a
-/// Chromium-family browser or web app.
+/// Classify `app_id`. Case-insensitive; `None` for apps without a template.
 #[must_use]
 pub fn classify(app_id: &str) -> Option<Kind> {
     let id = app_id.trim().to_ascii_lowercase();
+    if id == LUCIOLE_ID {
+        return Some(Kind::Luciole);
+    }
     if BROWSER_IDS.contains(&id.as_str()) {
         return Some(Kind::Browser);
     }
@@ -297,6 +334,86 @@ pub fn menus(kind: Kind) -> Vec<MenuItem> {
             ),
             submenu(5, "Tools", &["downloads", "task-manager", "clear-data"]),
         ],
+        // Mirrors Luciole's own menu, regrouped into a menubar. Items with no
+        // default shortcut (Sort, Group by, Selection, Disk Usage, File
+        // Operations, About) cannot be sent as keys and are left out.
+        Kind::Luciole => vec![
+            submenu(
+                0,
+                "File",
+                &[
+                    "new-tab",
+                    "new-window",
+                    "fm-duplicate-tab",
+                    "reopen-tab",
+                    "-",
+                    "fm-create-folder",
+                    "fm-create-file",
+                    "-",
+                    "fm-terminal",
+                    "-",
+                    "close-tab",
+                    "close-window",
+                    "fm-quit",
+                ],
+            ),
+            submenu(
+                1,
+                "Edit",
+                &[
+                    "undo",
+                    "redo",
+                    "-",
+                    "cut",
+                    "copy",
+                    "paste",
+                    "fm-trash",
+                    "-",
+                    "select-all",
+                    "fm-invert-selection",
+                    "fm-select-pattern",
+                    "-",
+                    "fm-search",
+                ],
+            ),
+            submenu(
+                2,
+                "View",
+                &[
+                    "fm-grid-view",
+                    "fm-list-view",
+                    "fm-column-view",
+                    "-",
+                    "fm-split-view",
+                    "fm-hidden-files",
+                    "fm-sidebar",
+                    "fm-preview",
+                    "-",
+                    "zoom-in",
+                    "zoom-out",
+                    "zoom-reset",
+                    "-",
+                    "fm-refresh",
+                    "fullscreen",
+                ],
+            ),
+            submenu(
+                3,
+                "Go",
+                &[
+                    "back",
+                    "forward",
+                    "fm-up",
+                    "fm-home",
+                    "-",
+                    "fm-location",
+                    "-",
+                    "next-tab",
+                    "prev-tab",
+                ],
+            ),
+            submenu(4, "Tools", &["fm-settings", "fm-shortcuts"]),
+        ],
         Kind::WebApp => vec![
             submenu(0, "Edit", edit),
             submenu(
@@ -355,6 +472,8 @@ mod tests {
             classify("chrome-abcdefghijklmnopabcdefghijklmnop-Profile_1"),
             Some(Kind::WebApp)
         );
+        assert_eq!(classify("dev.noctalia.luciole"), Some(Kind::Luciole));
+        assert_eq!(classify("dev.noctalia.luciole-chooser"), None);
         for other in [
             "org.kde.konsole",
             "firefox",
@@ -374,11 +493,23 @@ mod tests {
             }
             item.children.iter().for_each(walk);
         }
-        for kind in [Kind::Browser, Kind::WebApp] {
+        for kind in [Kind::Browser, Kind::WebApp, Kind::Luciole] {
             for m in menus(kind) {
                 walk(&m);
             }
         }
+    }
+
+    #[test]
+    fn luciole_shortcuts_match_its_defaults() {
+        let keys = |id: &str| {
+            let s = shortcut(id).unwrap();
+            (s.mods.to_vec(), s.key)
+        };
+        assert_eq!(keys("fm-settings"), (vec![Mod::Ctrl], "comma"));
+        assert_eq!(keys("fm-column-view"), (vec![Mod::Ctrl], "3"));
+        assert_eq!(keys("fm-create-file"), (vec![Mod::Ctrl, Mod::Alt], "n"));
+        assert_eq!(keys("fm-sidebar"), (vec![], "F9"));
     }
 
     #[test]
@@ -404,6 +535,12 @@ mod tests {
             ids,
             (0..i32::try_from(ids.len()).unwrap()).collect::<Vec<_>>()
         );
+
+        let mut luciole = crate::atspi::synthetic_menu("dev.noctalia.luciole");
+        augment("dev.noctalia.luciole", &mut luciole);
+        let labels: Vec<_> = luciole.children.iter().map(|c| c.label.as_str()).collect();
+        assert_eq!(&labels[1..6], ["File", "Edit", "View", "Go", "Tools"]);
+        assert_eq!(labels.last().copied(), Some("Window"));
 
         let mut kate = crate::atspi::synthetic_menu("org.kde.kate");
         let n = kate.children.len();

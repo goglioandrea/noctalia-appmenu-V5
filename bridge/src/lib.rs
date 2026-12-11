@@ -19,7 +19,6 @@
 
 pub mod active;
 pub mod atspi;
-pub mod browser;
 pub mod config;
 pub mod desktop;
 pub mod focus;
@@ -27,5 +26,6 @@ pub mod hyprland;
 pub mod niri;
 pub mod proxy;
 pub mod publish;
+pub mod templates;
 pub mod umbriel;
 pub mod wm;

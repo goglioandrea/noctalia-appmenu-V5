@@ -88,7 +88,8 @@ entry (name, desktop actions such as *New Window*) plus window controls.
 | GTK 3 with the accessibility bridge (GIMP, LibreOffice…) | real menu |
 | GTK 4 / libadwaita (popover menus) | fallback |
 | Electron (VS Code, Slack…) | fallback, real menu with `--force-accessibility` |
-| Chromium, Chrome, Vivaldi, Brave, Edge | browser template menu (see below) |
+| Chromium, Chrome, Vivaldi, Brave, Edge | template menu (see below) |
+| Luciole (Noctalia file manager) | template menu (see below) |
 | Firefox / Thunderbird | fallback (see below) |
 | libcosmic / Iced | fallback |
 
@@ -105,8 +106,18 @@ the fallback for Firefox. A clean fix needs the compositor to advertise
 menubar on Linux, only the "⋮" button. For these apps only, the fallback gains File,
 Edit, View, History, Bookmarks and Tools menus whose items send the browser's
 standard keyboard shortcuts (Ctrl+T, Ctrl+Shift+N, …). Installed web apps get a
-reduced Edit / View / Go menu. If you have rebound a shortcut in the browser, the
-menu item follows your binding. Sending the keys needs:
+reduced Edit / View / Go menu.
+
+**Luciole**, Noctalia's file manager, draws its own UI without Qt or GTK and exposes
+no menu over AT-SPI. It gets File, Edit, View, Go and Tools menus built from its own
+menu and its default shortcuts (grid/list/column view, split view, hidden files,
+sidebar, preview, new folder, terminal, settings…). Items of Luciole's menu that have
+no shortcut (Sort, Group by, Disk Usage, File Operations, About) are not included, and
+toggles such as *Show Hidden Files* show no check mark, because their state cannot be
+read.
+
+If you have rebound a shortcut in the browser or in Luciole, the menu item follows
+your binding. Sending the keys needs:
 
 - **Hyprland:** nothing extra (`send_shortcut` targets the window directly);
 - **Umbriel:** `wtype` (`pacman -S wtype`);

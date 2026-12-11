@@ -13,6 +13,8 @@ developed and used on **Arch Linux**.
   behind the `FocusSink` trait), walks the focused app's menubar over AT-SPI (`atspi.rs`),
   publishes `active.json` + JSON lines on stdout in `--stream` mode (`publish.rs`).
   `wm.rs` owns compositor detection, window focus and the allow-listed window actions.
+  `templates.rs` holds shortcut-driven menus for apps with no readable menubar
+  (Chromium browsers, Luciole); items name entries of its closed `SHORTCUTS` table.
 - `plugins/appmenu/` (Luau): `service.luau` runs the bridge via `noctalia.runStream`
   and is the only entry that talks to it; `bar.luau` and `panel.luau` render from
   `noctalia.state`. The channels are documented at the top of `common.luau`.
