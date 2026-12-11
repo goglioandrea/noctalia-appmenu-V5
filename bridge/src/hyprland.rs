@@ -241,7 +241,7 @@ pub async fn window_action(niri_action: &str, window: Option<&str>) -> Result<()
 
 /// Lua and classic `send_shortcut` commands for `sc`. Pure, for tests.
 #[must_use]
-pub fn shortcut_commands(sc: &crate::browser::Shortcut, addr: Option<&str>) -> (String, String) {
+pub fn shortcut_commands(sc: &crate::templates::Shortcut, addr: Option<&str>) -> (String, String) {
     let mods = sc
         .mods
         .iter()
@@ -259,11 +259,11 @@ pub fn shortcut_commands(sc: &crate::browser::Shortcut, addr: Option<&str>) -> (
     )
 }
 
-/// Send an allow-listed browser shortcut to `window`.
+/// Send an allow-listed template-menu shortcut to `window`.
 ///
 /// # Errors
 /// When the address is malformed or Hyprland rejects the dispatch.
-pub async fn send_shortcut(sc: &crate::browser::Shortcut, window: Option<&str>) -> Result<()> {
+pub async fn send_shortcut(sc: &crate::templates::Shortcut, window: Option<&str>) -> Result<()> {
     let addr = match window.filter(|w| !w.is_empty()) {
         Some(w) => Some(
             parse_address(w).ok_or_else(|| anyhow!("malformed Hyprland window address {w:?}"))?,
@@ -594,7 +594,7 @@ mod tests {
 
     #[test]
     fn shortcut_commands_both_syntaxes() {
-        let sc = crate::browser::shortcut("new-private-window").unwrap();
+        let sc = crate::templates::shortcut("new-private-window").unwrap();
         let (lua, classic) = shortcut_commands(sc, Some("0xab"));
         assert_eq!(
             lua,

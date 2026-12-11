@@ -307,7 +307,7 @@ pub async fn window_action(
     }
 }
 
-/// Send the allow-listed browser shortcut `id` ([`crate::browser::SHORTCUTS`])
+/// Send the allow-listed template-menu shortcut `id` ([`crate::templates::SHORTCUTS`])
 /// to the captured window.
 ///
 /// Hyprland delivers it to the window directly (`send_shortcut`). Umbriel
@@ -318,8 +318,8 @@ pub async fn window_action(
 /// When `id` is unknown, `wtype` is missing or fails (niri lacks the
 /// virtual-keyboard protocol), or Hyprland rejects the dispatch.
 pub async fn send_shortcut(compositor: Compositor, id: &str, window: Option<&str>) -> Result<()> {
-    let sc =
-        crate::browser::shortcut(id).ok_or_else(|| anyhow!("unknown browser shortcut {id:?}"))?;
+    let sc = crate::templates::shortcut(id)
+        .ok_or_else(|| anyhow!("unknown template shortcut {id:?}"))?;
     match compositor {
         Compositor::Hyprland => crate::hyprland::send_shortcut(sc, window).await,
         Compositor::Umbriel | Compositor::Niri => run_wtype(sc).await,
@@ -327,7 +327,7 @@ pub async fn send_shortcut(compositor: Compositor, id: &str, window: Option<&str
 }
 
 /// `wtype -M <mod>… -k <key> -m <mod>…` (argv, no shell).
-fn wtype_argv(sc: &crate::browser::Shortcut) -> Vec<String> {
+fn wtype_argv(sc: &crate::templates::Shortcut) -> Vec<String> {
     let mut argv = Vec::new();
     for m in sc.mods {
         argv.push("-M".to_string());
@@ -342,7 +342,7 @@ fn wtype_argv(sc: &crate::browser::Shortcut) -> Vec<String> {
     argv
 }
 
-async fn run_wtype(sc: &crate::browser::Shortcut) -> Result<()> {
+async fn run_wtype(sc: &crate::templates::Shortcut) -> Result<()> {
     let output = tokio::time::timeout(
         IPC_TIMEOUT,
         tokio::process::Command::new("wtype")
@@ -357,7 +357,7 @@ async fn run_wtype(sc: &crate::browser::Shortcut) -> Result<()> {
     let output = match output {
         Ok(o) => o,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            bail!("browser menu items need `wtype` (pacman -S wtype)")
+            bail!("template menu items (browsers, Luciole) need `wtype` (pacman -S wtype)")
         }
         Err(e) => return Err(e).context("spawning wtype"),
     };
@@ -562,12 +562,12 @@ mod tests {
 
     #[test]
     fn wtype_argv_presses_and_releases_modifiers_in_order() {
-        let sc = crate::browser::shortcut("new-private-window").unwrap();
+        let sc = crate::templates::shortcut("new-private-window").unwrap();
         assert_eq!(
             wtype_argv(sc),
             ["-M", "ctrl", "-M", "shift", "-k", "n", "-m", "shift", "-m", "ctrl"]
         );
-        let f11 = crate::browser::shortcut("fullscreen").unwrap();
+        let f11 = crate::templates::shortcut("fullscreen").unwrap();
         assert_eq!(wtype_argv(f11), ["-k", "F11"]);
     }
 
